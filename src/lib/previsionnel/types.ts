@@ -247,6 +247,8 @@ export type FixedScheduleItem = {
 export type Plan = {
   storeId: string;
   month: string;
+  /** Dernier jour couvert (fin du mois suivant pour le mois en cours). */
+  horizonEnd?: string;
   today: string;
   generatedAt: string;
   opening: {

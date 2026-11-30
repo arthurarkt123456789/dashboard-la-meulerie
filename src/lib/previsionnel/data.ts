@@ -212,9 +212,10 @@ export async function buildStorePlan(ctx: StoreContext): Promise<Plan & { weathe
     const summary = {
       magasin: ctx.storeName,
       mois: plan.month,
+      fin_horizon: plan.horizonEnd,
       aujourdhui: plan.today,
       solde_actuel: plan.kpis.soldeActuel,
-      solde_fin_mois: plan.kpis.soldeFinMois,
+      solde_fin_horizon: plan.kpis.soldeFinMois,
       fourchette: [plan.kpis.soldeFinMoisPessimiste, plan.kpis.soldeFinMoisOptimiste],
       point_bas: plan.kpis.pointBas,
       seuil_alerte: plan.kpis.alertThreshold,
@@ -227,7 +228,7 @@ export async function buildStorePlan(ctx: StoreContext): Promise<Plan & { weathe
       waterfall: plan.waterfall,
       echeances_a_venir: plan.fixedSchedule.filter((f) => f.projectedDates.length).slice(0, 12).map((f) => ({ libelle: f.label, nature: f.kind, montant: f.expectedAmount, dates: f.projectedDates, statut: f.status })),
       sorties_irregulieres_non_retenues: plan.fixedSchedule.filter((f) => f.status === "exclu" && !f.paidThisMonth).slice(0, 8).map((f) => ({ libelle: f.label, nature: f.kind, montant_n1: f.expectedAmount, derniere: f.lastDate, raison: f.statusReason })),
-      evenements: ctx.events.filter((e) => e.date.startsWith(plan.month) && e.status !== "rejete").map((e) => ({ date: e.date, libelle: e.label, impact: e.impact, source: e.source })),
+      evenements: ctx.events.filter((e) => e.date >= `${plan.month}-01` && e.date <= (plan.horizonEnd ?? `${plan.month}-31`) && e.status !== "rejete").map((e) => ({ date: e.date, libelle: e.label, impact: e.impact, source: e.source })),
       meteo: plan.hypotheses.weather,
       avertissements: plan.warnings,
     };

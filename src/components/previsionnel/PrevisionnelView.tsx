@@ -1117,12 +1117,16 @@ function PlanStep({ data, storeId, onReview, onReload, onRefresh, onRefreeze, re
     .filter((f) => f.status !== "exclu" && SALARY_RE.test(f.label))
     .reduce((s, f) => s + f.expectedAmount, 0);
   const caMois = k.caMoisPrevu > 0 ? k.caMoisPrevu : 1;
+  const horizonEnd = plan.horizonEnd ?? plan.days[plan.days.length - 1].date;
+  const multiMonth = horizonEnd.slice(0, 7) !== plan.month;
+  const periode = multiMonth ? "période" : "mois";
+  const caMoisSeul = plan.days.filter((d) => d.date.startsWith(plan.month)).reduce((s, d) => s + d.ca.value, 0) || 1;
 
   return (
     <div className="prev-step">
       <div className="prev-plan-head">
         <div>
-          <h2 className="prev-h2">Plan de trésorerie · {monthLabel(plan.month)}</h2>
+          <h2 className="prev-h2">Plan de trésorerie · {monthLabel(plan.month)}{multiMonth && <> à {monthLabel(horizonEnd.slice(0, 7))}</>}</h2>
           <div className="prev-muted">
             Solde {plan.opening.source === "bank-sync" ? "Pennylane" : plan.opening.source === "override" ? "saisi" : "inconnu"} au {fmtDate(plan.opening.asOf)} : {fmtEur(plan.opening.balance)}
             {(plan.opening.correction ?? 0) !== 0 && <> (dont correction {fmtEur(plan.opening.correction ?? 0)})</>}
@@ -1156,13 +1160,13 @@ function PlanStep({ data, storeId, onReview, onReload, onRefresh, onRefreeze, re
           <div className="prev-muted">au {fmtDate(plan.opening.asOf)}</div>
           <SoldeCorrection opening={plan.opening} storeId={storeId} onReload={onReload} />
         </div>
-        <Kpi label="Solde fin de mois" value={fmtEur(k.soldeFinMois)} sub={`${fmtEur(k.soldeFinMoisPessimiste)} à ${fmtEur(k.soldeFinMoisOptimiste)}`} tone={finTone} />
+        <Kpi label={multiMonth ? `Solde au ${fmtDate(horizonEnd, { day: "2-digit", month: "short" })}` : "Solde fin de mois"} value={fmtEur(k.soldeFinMois)} sub={`${fmtEur(k.soldeFinMoisPessimiste)} à ${fmtEur(k.soldeFinMoisOptimiste)}`} tone={finTone} />
         <Kpi label="Point bas" value={fmtEur(k.pointBas.solde)} sub={fmtDate(k.pointBas.date)} tone={pbTone} />
-        <Kpi label="CA du mois" value={fmtEur(k.caMoisPrevu)} sub={`réalisé ${fmtEur(k.caMoisRealise)}${k.caMoisN1 ? ` · N-1 ${fmtEur(k.caMoisN1)} (${fmtPct(k.caMoisPrevu / k.caMoisN1 - 1)})` : ""}`} />
+        <Kpi label={`CA ${multiMonth ? "de la période" : "du mois"}`} value={fmtEur(k.caMoisPrevu)} sub={`réalisé ${fmtEur(k.caMoisRealise)}${k.caMoisN1 ? ` · N-1 ${fmtEur(k.caMoisN1)} (${fmtPct(k.caMoisPrevu / k.caMoisN1 - 1)})` : ""}`} />
         <Kpi label="Reste à encaisser" value={fmtEur(k.encaissementsRestants)} sub={`à décaisser ${fmtEur(k.sortiesRestantes)} + hors expl. ${fmtEur(k.sortiesHorsExploitationRestantes)}`} />
         <Kpi label="Jours sous le seuil" value={String(k.joursSousSeuil)} sub={`seuil ${fmtEur(k.alertThreshold)}`} tone={k.joursSousSeuil > 0 ? "warn" : "ok"} />
-        <Kpi label="Coût matière (mois)" value={fmtEur(plan.waterfall.matiere)} sub={`${fmtPct(plan.waterfall.matiere / caMois)} du CA${plan.hypotheses.settings.matiereRatioOverride !== null ? " · taux surchargé" : ""}`} />
-        <Kpi label="Masse salariale (mois)" value={masseSalariale > 0 ? fmtEur(masseSalariale) : "—"} sub={masseSalariale > 0 ? `${fmtPct(masseSalariale / caMois)} du CA · estimation échéancier` : "aucune ligne détectée"} />
+        <Kpi label={`Coût matière (${periode})`} value={fmtEur(plan.waterfall.matiere)} sub={`${fmtPct(plan.waterfall.matiere / caMois)} du CA${plan.hypotheses.settings.matiereRatioOverride !== null ? " · taux surchargé" : ""}`} />
+        <Kpi label="Masse salariale (mois)" value={masseSalariale > 0 ? fmtEur(masseSalariale) : "—"} sub={masseSalariale > 0 ? `${fmtPct(masseSalariale / caMoisSeul)} du CA · estimation échéancier` : "aucune ligne détectée"} />
       </div>
 
       <div className="prev-card prev-card-matrix">
@@ -1249,7 +1253,7 @@ function PlanStep({ data, storeId, onReview, onReload, onRefresh, onRefreeze, re
 
 // ── Cache localStorage ─────────────────────────────────────────────────────────
 
-const CACHE_V = 1;
+const CACHE_V = 2;
 function readCache(storeId: string, month: string): { data: PlanResponse; at: number } | null {
   if (typeof window === "undefined") return null;
   try {

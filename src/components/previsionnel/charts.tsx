@@ -11,9 +11,11 @@ const fmtK = (n: number) => {
   return `${Math.round(n)} €`;
 };
 const fmtSigned = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${fmtEur0(Math.abs(n))}`;
+/** Numéro du jour sur l'axe ; le 1er du mois porte le mois. */
+const tick = (iso: string) => (iso.slice(8) === "01" ? `${iso.slice(8)}/${iso.slice(5, 7)}` : iso.slice(8));
 const dayLabel = (iso: string) => {
   const d = new Date(`${iso}T00:00:00`);
-  return d.toLocaleDateString("fr-FR", { weekday: "short", day: "2-digit" });
+  return d.toLocaleDateString("fr-FR", { weekday: "short", day: "2-digit", month: "short" });
 };
 
 export const KIND_COLORS = {
@@ -157,8 +159,8 @@ export function SoldeChart({ plan, baseline = null, aligned = false }: { plan: P
         )}
         {/* Axe X */}
         {!aligned && days.map((d, i) =>
-          i % 3 === 0 || i === n - 1 ? (
-            <text key={d.date} x={x(i)} y={H - padB + 16} textAnchor="middle" className="prev-axis">{d.date.slice(8)}</text>
+          i % 3 === 0 || i === n - 1 || d.date.endsWith("-01") ? (
+            <text key={d.date} x={x(i)} y={H - padB + 16} textAnchor="middle" className="prev-axis">{tick(d.date)}</text>
           ) : null,
         )}
         {/* Hover */}
@@ -251,8 +253,8 @@ export function FluxChart({ plan }: { plan: Plan }) {
                 return r;
               })}
               {d.isToday && <line x1={x(i)} x2={x(i)} y1={padT} y2={H - padB} stroke={C.muted} strokeDasharray="2 2" />}
-              {(i % 3 === 0 || i === n - 1) && (
-                <text x={x(i) + bw / 2} y={H - padB + 14} textAnchor="middle" className="prev-axis">{d.date.slice(8)}</text>
+              {(i % 3 === 0 || i === n - 1 || d.date.endsWith("-01")) && (
+                <text x={x(i) + bw / 2} y={H - padB + 14} textAnchor="middle" className="prev-axis">{tick(d.date)}</text>
               )}
               <rect x={x(i)} y={padT} width={bw} height={H - padT - padB} fill="transparent" />
             </g>
@@ -390,6 +392,9 @@ export function ProjeteVsReel({ plan, baseline, onRefreeze, busy }: {
   const sor = sumTo(bankRealIdx, (d) => d.sorties.total, (dt) => byDate.get(dt)?.sorties);
   const soldeDay = bankRealIdx >= 0 ? days[bankRealIdx] : null;
   const soldeProj = soldeDay ? byDate.get(soldeDay.date)?.solde : undefined;
+  // Fin de la projection figée : comparée au plan actuel à la même date.
+  const frozenEnd = baseline.days[baseline.days.length - 1]?.date;
+  const finReal = days.find((d) => d.date === frozenEnd)?.solde;
 
   const W = 900;
   const H = 220;
@@ -454,7 +459,9 @@ export function ProjeteVsReel({ plan, baseline, onRefreeze, busy }: {
           {soldeDay && soldeProj !== undefined && (
             <Stat label={`Solde au ${dayLabel(soldeDay.date)}`} real={soldeDay.solde} proj={soldeProj} goodWhenHigher />
           )}
-          <Stat label="Solde fin de mois (prévision)" real={plan.kpis.soldeFinMois} proj={baseline.soldeFinMois} goodWhenHigher />
+          {frozenEnd && finReal !== undefined && (
+            <Stat label={`Solde au ${dayLabel(frozenEnd)} (prévision)`} real={finReal} proj={baseline.soldeFinMois} goodWhenHigher />
+          )}
         </div>
       )}
 
@@ -470,8 +477,8 @@ export function ProjeteVsReel({ plan, baseline, onRefreeze, busy }: {
           <path d={line((r) => r.proj)} fill="none" stroke={PROJ} strokeWidth={1.8} strokeDasharray="6 4" />
           <path d={line((r) => r.real)} fill="none" stroke={C.past} strokeWidth={2.6} strokeLinejoin="round" />
           {rows.map((r, i) =>
-            i % 3 === 0 || i === n - 1 ? (
-              <text key={r.date} x={x(i)} y={H - padB + 16} textAnchor="middle" className="prev-axis">{r.date.slice(8)}</text>
+            i % 3 === 0 || i === n - 1 || r.date.endsWith("-01") ? (
+              <text key={r.date} x={x(i)} y={H - padB + 16} textAnchor="middle" className="prev-axis">{tick(r.date)}</text>
             ) : null,
           )}
           {rows.map((r, i) => (

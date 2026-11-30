@@ -90,7 +90,7 @@ export function DayMatrix({ plan }: { plan: Plan }) {
           {days.map((d) => (
             <div key={d.date} className={`prev-mx-cell prev-mx-day${d.isToday ? " today" : ""}${d.isPast ? " past" : ""}${d.weekday === 0 || d.weekday === 6 ? " we" : ""}`}>
               <span>{["D", "L", "M", "M", "J", "V", "S"][d.weekday]}</span>
-              {d.date.slice(8)}
+              {d.date.endsWith("-01") ? `${d.date.slice(8)}/${d.date.slice(5, 7)}` : d.date.slice(8)}
             </div>
           ))}
         </div>

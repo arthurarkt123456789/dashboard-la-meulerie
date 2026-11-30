@@ -74,7 +74,7 @@ export async function POST(req: NextRequest) {
       !Number.isNaN(Date.parse(plan.generatedAt)) &&
       Array.isArray(plan.days) &&
       plan.days.length >= 28 &&
-      plan.days.every((d) => typeof d?.date === "string" && d.date.startsWith(month) && typeof d?.solde === "number" && typeof d?.ca?.value === "number") &&
+      plan.days.every((d) => typeof d?.date === "string" && d.date >= `${month}-01` && typeof d?.solde === "number" && typeof d?.ca?.value === "number") &&
       typeof plan.kpis?.soldeFinMois === "number";
     if (!valid) return noStore({ error: "Plan invalide pour ce magasin et ce mois." }, 400);
     const { baseline: _b, savedAt: _s, ...payload } = body as { plan: Plan; baseline?: unknown; savedAt?: unknown };

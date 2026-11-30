@@ -486,6 +486,9 @@ function scheduleItem(
 export function buildPlan(input: EngineInput): Plan {
   const { storeId, month, today, settings } = input;
   const warnings: string[] = [];
+  // Horizon : le mois en cours se prolonge jusqu'à la fin du mois suivant.
+  const horizonMonths = month === today.slice(0, 7) ? [month, shiftMonth(month, 1)] : [month];
+  const extraMonths = horizonMonths.slice(1);
   const dailyMap = new Map(input.daily.map((d) => [d.date, d]));
   const ruleMap = new Map(input.rules.map((r) => [r.key, r]));
   const eventMap = new Map(input.events.map((e) => [e.date, e]));
@@ -585,14 +588,20 @@ export function buildPlan(input: EngineInput): Plan {
   // ── Calendrier des sorties fixes / hors exploitation ──
   const txThisMonth = input.txs.filter((t) => t.date.slice(0, 7) === month && t.date < today);
   const fixedSchedule: FixedScheduleItem[] = [];
+  const laterDates = new Map<string, string[]>();
   for (const g of groups.values()) {
     const rule = ruleMap.get(g.key);
     const kind = rule?.kind ?? (bigUnclassified.includes(g) ? "fixe" : null);
     if (kind !== "fixe" && kind !== "hors_exploitation") continue;
     const actualDates = txThisMonth.filter((t) => t.key === g.key && t.amount < 0).map((t) => t.date);
     const item = scheduleItem({ ...g, kind }, rule, month, today, windowMonths, actualDates);
-    if (item.observedMonths === 0 && !item.projectedDates.length) continue; // vu seulement ce mois-ci : rien à projeter
-    if (item.projectedDates.length || item.paidThisMonth || item.status !== "projete") fixedSchedule.push(item);
+    // Mois suivants de l'horizon : échéances projetées, rien n'y est encore payé.
+    const later = extraMonths.flatMap((ym) => scheduleItem({ ...g, kind }, rule, ym, today, windowMonths, []).projectedDates);
+    if (item.observedMonths === 0 && !item.projectedDates.length && !later.length) continue; // vu seulement ce mois-ci : rien à projeter
+    if (item.projectedDates.length || later.length || item.paidThisMonth || item.status !== "projete") {
+      fixedSchedule.push(item);
+      if (later.length) laterDates.set(item.key, later);
+    }
   }
   // Échéance mensuelle déjà réglée sous un autre libellé : même montant (±15 %) et un mot en commun.
   const GENERIC = new Set(["SEPA", "VIR", "PRLV", "CARTE", "SAS", "SARL", "LA", "LE", "DE", "DU", "ET"]);
@@ -614,6 +623,10 @@ export function buildPlan(input: EngineInput): Plan {
     it.projectedDates = [];
     it.statusReason = `Réglé le ${hit.date.slice(8)} sous le libellé « ${hit.label.slice(0, 40)} »`;
   }
+  for (const it of fixedSchedule) {
+    const later = laterDates.get(it.key);
+    if (later) it.projectedDates = [...it.projectedDates, ...later];
+  }
   const rank = (i: FixedScheduleItem) => (i.projectedDates.length || i.paidThisMonth ? 0 : i.status === "propose" ? 1 : 2);
   fixedSchedule.sort((a, b) => rank(a) - rank(b) || b.expectedAmount - a.expectedAmount);
   const excluded = fixedSchedule.filter((i) => i.status === "exclu" && !i.paidThisMonth);
@@ -622,7 +635,7 @@ export function buildPlan(input: EngineInput): Plan {
   }
 
   // ── Jour par jour ──
-  const dates = monthDates(month);
+  const dates = horizonMonths.flatMap(monthDates);
   const forecastDates = dates.filter((d) => d >= today);
   // CA prévu du mois (pour répartir matière + variable).
   const caForecast = new Map<string, PlanDay["ca"]>();
@@ -731,7 +744,7 @@ export function buildPlan(input: EngineInput): Plan {
   // Flux réels par jour (transactions du mois, hors « ignorer »).
   const actualByDay = new Map<string, { in: number; items: PlanDay["sorties"]["items"]; byKind: Record<RuleKind, number>; unclassified: number }>();
   for (const t of input.txs) {
-    if (t.date.slice(0, 7) !== month) continue;
+    if (!horizonMonths.includes(t.date.slice(0, 7))) continue;
     const rule = ruleMap.get(t.key);
     if (rule?.kind === "ignorer") continue;
     const e = actualByDay.get(t.date) ?? {
@@ -922,6 +935,7 @@ export function buildPlan(input: EngineInput): Plan {
   const plan: Plan = {
     storeId,
     month,
+    horizonEnd: dates[dates.length - 1],
     today,
     generatedAt: new Date().toISOString(),
     opening,

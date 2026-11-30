@@ -162,6 +162,6 @@ Réponds uniquement en JSON : tableau d'objets {"date":"YYYY-MM-DD","label":"…
 // ── Lecture du plan ────────────────────────────────────────────────────────────
 
 export async function narratePlan(summary: Record<string, unknown>): Promise<string> {
-  const system = `Tu es le trésorier de La Meulerie. On te donne les chiffres clés d'un plan de trésorerie mensuel d'une boutique. Écris une lecture en 4 à 6 phrases courtes, en français, factuelle : situation, point bas et sa cause, ce qui pèse le plus, ce qui est incertain, et s'il y a une décision à prendre (décaler une échéance, ne pas payer un flux hors exploitation ce mois-ci, etc.). Pas de titre, pas de liste, pas de formule de politesse, pas de tiret cadratin.`;
+  const system = `Tu es le trésorier de La Meulerie. On te donne les chiffres clés d'un plan de trésorerie d'une boutique, du début du mois jusqu'à fin_horizon (solde_fin_horizon est le solde à cette date). Écris une lecture en 4 à 6 phrases courtes, en français, factuelle : situation, point bas et sa cause, ce qui pèse le plus, ce qui est incertain, et s'il y a une décision à prendre (décaler une échéance, ne pas payer un flux hors exploitation ce mois-ci, etc.). Pas de titre, pas de liste, pas de formule de politesse, pas de tiret cadratin.`;
   return (await callClaude({ system, user: JSON.stringify(summary), maxTokens: 600 })).trim();
 }
