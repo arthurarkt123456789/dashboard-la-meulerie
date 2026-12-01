@@ -93,6 +93,19 @@ function subtractDays(date: string, days: number): string {
 // 2 full Oct–Sept cycles regardless of the Railway env var value.
 const HISTORY_DAYS = Math.max(730, Number(process.env.APITIC_HISTORY_DAYS || "1095"));
 
+// Les exercices vont du 1er octobre au 30 septembre. La fenêtre démarre au
+// plus tard le 1er octobre de l'exercice N-2, pour que l'exercice en cours et
+// les deux précédents soient toujours complets, quel que soit HISTORY_DAYS.
+function fiscalWindowStart(lastDay: string): string {
+  const [y, m] = lastDay.split("-").map(Number);
+  const currentFyStartYear = m >= 10 ? y : y - 1;
+  return `${currentFyStartYear - 2}-10-01`;
+}
+
+// Nombre max de jours anciens manquants récupérés par requête en lecture :
+// la fenêtre se complète d'elle-même sans marteler APITIC.
+const BACKFILL_PER_REQUEST = Number(process.env.APITIC_BACKFILL_PER_REQUEST || "120");
+
 type ProductLookup = Map<number, { name: string; categoryId: number; price: number }>;
 type CategoryLookup = Map<number, { name: string }>;
 type PaymentLookup = Map<number, { name: string }>;
@@ -568,7 +581,9 @@ async function aggregateOneStore(
   // yesterday and "today" is never present in the dashboard.
   const today = parisDate(now);
   const lastDay = subtractDays(today, 1);
-  const start = subtractDays(lastDay, HISTORY_DAYS - 1);
+  const rollingStart = subtractDays(lastDay, HISTORY_DAYS - 1);
+  const fyStart = fiscalWindowStart(lastDay);
+  const start = fyStart < rollingStart ? fyStart : rollingStart;
   const dates = listDates(start, lastDay);
 
   // 1. Reference data: products/categories/payment_means are cached in PG
@@ -641,6 +656,15 @@ async function aggregateOneStore(
     );
     if (missingTail.length > 0) {
       await Promise.all(missingTail.map((d) => fetchOne(d)));
+    }
+    // Historique ancien manquant (ex. début d'exercice jamais bootstrappé) :
+    // on le récupère par lots, à partir de l'ouverture du magasin.
+    const openedFloor = getOpenedOverride(storeMeta.id) ?? storeMeta.openedDate;
+    const missingOld = dates
+      .filter((d) => d < tailFromDate && d >= openedFloor && !salesByDate.has(d))
+      .slice(0, BACKFILL_PER_REQUEST);
+    if (missingOld.length > 0) {
+      await Promise.all(missingOld.map((d) => fetchOne(d)));
     }
     for (const date of dates) {
       if (!salesByDate.has(date)) salesByDate.set(date, []);
